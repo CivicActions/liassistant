@@ -1,0 +1,22 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "uv: Run Pytest",
+            "type": "python", // Uses Python extension context. Direct debugging of test code via F5 may be limited as 'program' is 'uv'.
+            "request": "launch",
+            "program": "uv", // Assumes 'uv' is in your PATH.
+            "args": [
+                "run",
+                "pytest"
+                // You can add specific pytest arguments here, for example:
+                // "tests/your_test_file.py", // To run a specific file
+                // "-k", "specific_test_name" // To run tests matching a keyword
+            ],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal", // Output will appear in the VS Code integrated terminal.
+            "justMyCode": false, // Common setting for test configurations.
+            "env": {} // Add any necessary environment variables here.
+        }
+    ]
+}
