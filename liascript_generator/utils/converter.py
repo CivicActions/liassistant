@@ -122,6 +122,10 @@ def convert_to_markdown(uploaded_file_path, unique_session_dir, app_config):
         
         markdown_content = re.sub(image_pattern, replace_image_path, markdown_content)
         
+        # Debug output: log the complete markdown content and asset files
+        logger.debug(f"=== BEGIN CONVERTED MARKDOWN CONTENT ===\n{markdown_content}\n=== END CONVERTED MARKDOWN CONTENT ===")
+        logger.debug(f"=== LIST OF COLLECTED ASSET FILES ===\n{collected_asset_files}\n=== END ASSET FILES LIST ===")
+        
         # Return processed markdown and asset list
         return markdown_content, collected_asset_files
         

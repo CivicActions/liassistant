@@ -149,3 +149,199 @@ def test_upload_and_convert_failure(client, tmp_path, mocker):
     expected_file_path = os.path.join(expected_session_dir, 'test.pptx')
     assert os.path.exists(expected_file_path)
     mock_converter.assert_called_once_with(expected_file_path, expected_session_dir, app.config)
+
+def test_upload_convert_and_llm_success(client, tmp_path, mocker):
+    """Test the full flow of uploading, converting, and generating Liascript content."""
+    # Mock UUID
+    mocked_session_id = "test-session-llm"
+    mock_uuid = mocker.patch('uuid.uuid4')
+    mock_uuid.return_value = mocked_session_id
+    
+    # Set up test environment
+    app.config['UPLOAD_FOLDER'] = str(tmp_path)
+    
+    # Mock the converter
+    mock_markdown = "# Test Markdown Content"
+    mock_assets = ["assets/image1.png", "assets/image2.jpg"]
+    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter.return_value = (mock_markdown, mock_assets)
+    
+    # Mock the LLM handler
+    mock_llm = mocker.patch('liascript_generator.app.generate_liascript_course')
+    mock_llm.return_value = "Generated Liascript Content"
+    
+    # Prepare test data
+    test_file_content = b"Test PPTX content"
+    data = {
+        'file': (io.BytesIO(test_file_content), 'test.pptx'),
+        'mode': 'full', 
+        'custom_instructions': 'Be awesome'
+    }
+    
+    # Submit the form
+    response = client.post('/upload', data=data, content_type='multipart/form-data', follow_redirects=True)
+    
+    # Check response
+    assert response.status_code == 200
+    assert b'Liascript course generated successfully! Mode: full' in response.data
+    
+    # Check that the LLM handler was called with the correct arguments
+    mock_llm.assert_called_once()
+    call_args = mock_llm.call_args[0]
+    assert call_args[0] == mock_markdown  # markdown_content
+    assert call_args[1] == mock_assets    # asset_files_list
+    assert call_args[2] == 'full'         # mode
+    assert call_args[3] == 'Be awesome'   # custom_instructions
+    
+    # Verify session data was stored correctly
+    with client.session_transaction() as sess:
+        assert sess['liascript_content'] == "Generated Liascript Content"
+
+def test_upload_convert_and_llm_failure(client, tmp_path, mocker):
+    """Test handling of LLM generation failures."""
+    # Mock UUID
+    mocked_session_id = "test-session-llm-failure"
+    mock_uuid = mocker.patch('uuid.uuid4')
+    mock_uuid.return_value = mocked_session_id
+    
+    # Set up test environment
+    app.config['UPLOAD_FOLDER'] = str(tmp_path)
+    
+    # Mock the converter
+    mock_markdown = "# Test Markdown Content"
+    mock_assets = ["assets/image1.png"]
+    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter.return_value = (mock_markdown, mock_assets)
+    
+    # Mock the LLM handler to raise an exception
+    mock_llm = mocker.patch('liascript_generator.app.generate_liascript_course')
+    mock_llm.side_effect = Exception("LLM Boom!")
+    
+    # Prepare test data
+    data = {
+        'file': (io.BytesIO(b"Test PPTX content"), 'test.pptx'),
+        'mode': 'basic',
+        'custom_instructions': ''
+    }
+    
+    # Submit the form
+    response = client.post('/upload', data=data, content_type='multipart/form-data', follow_redirects=True)
+    
+    # Check response
+    assert response.status_code == 200
+    assert b'Error during Liascript generation: LLM Boom!' in response.data
+
+def test_upload_convert_and_llm_api_config_error(client, tmp_path, mocker):
+    """Test handling of LLM API configuration errors (e.g. missing API key)."""
+    # Mock UUID
+    mocked_session_id = "test-session-api-error"
+    mock_uuid = mocker.patch('uuid.uuid4')
+    mock_uuid.return_value = mocked_session_id
+    
+    # Set up test environment
+    app.config['UPLOAD_FOLDER'] = str(tmp_path)
+    
+    # Mock the converter
+    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter.return_value = ("# Test Content", ["assets/image.png"])
+    
+    # Mock the LLM handler to raise a ValueError (API key missing)
+    mock_llm = mocker.patch('liascript_generator.app.generate_liascript_course')
+    mock_llm.side_effect = ValueError("API key not found")
+    
+    # Prepare test data
+    data = {
+        'file': (io.BytesIO(b"Test PPTX content"), 'test.pptx'),
+        'mode': 'basic',
+        'custom_instructions': ''
+    }
+    
+    # Submit the form
+    response = client.post('/upload', data=data, content_type='multipart/form-data', follow_redirects=True)
+    
+    # Check response
+    assert response.status_code == 200
+    assert b'Error during Liascript generation (config): API key not found' in response.data
+
+def test_full_flow_with_download_link(client, tmp_path, mocker):
+    """Test the full flow from upload to download."""
+    # Mock UUID
+    mocked_session_id = "test-session-download"
+    mock_uuid = mocker.patch('uuid.uuid4')
+    mock_uuid.return_value = mocked_session_id
+    
+    # Set up test environment
+    uploads_path = tmp_path / "uploads_test"
+    zips_path = tmp_path / "zips_test"
+    os.makedirs(uploads_path, exist_ok=True)
+    os.makedirs(zips_path, exist_ok=True)
+    app.config['UPLOAD_FOLDER'] = str(uploads_path)
+    app.config['GENERATED_COURSES_FOLDER'] = str(zips_path)
+    
+    # Mock the converter
+    mock_markdown = "# Test Markdown Content for Download Flow"
+    mock_assets = ["assets/image1.png"]
+    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter.return_value = (mock_markdown, mock_assets)
+    
+    # Mock the LLM handler
+    mock_llm = mocker.patch('liascript_generator.app.generate_liascript_course')
+    mock_llm.return_value = "# Final Liascript Content\n\nGenerated content here."
+    
+    # Create test session asset directory and dummy asset
+    os.makedirs(uploads_path / mocked_session_id / "assets", exist_ok=True)
+    with open(uploads_path / mocked_session_id / "assets" / "image1.png", 'wb') as f:
+        f.write(b'dummy image data')
+    
+    # Prepare test data
+    data = {
+        'file': (io.BytesIO(b"Test PPTX content"), 'test.pptx'),
+        'mode': 'full', 
+        'custom_instructions': 'For download test'
+    }
+    
+    # Submit the form
+    response = client.post('/upload', data=data, content_type='multipart/form-data', follow_redirects=True)
+    
+    # Check response
+    assert response.status_code == 200
+    assert b'Course packaged:' in response.data
+    assert b'Download here' in response.data
+    
+    # Extract download URL from response HTML
+    import re
+    download_url = re.search(r'<a href=[\'"]([^\'"]*)[\'"]>Download here</a>', response.data.decode()).group(1)
+    assert download_url.startswith('/download/')
+    
+    # Check the actual download works
+    download_response = client.get(download_url)
+    assert download_response.status_code == 200
+    assert 'attachment' in download_response.headers['Content-Disposition']
+    assert f'liascript_course_{mocked_session_id}.zip' in download_response.headers['Content-Disposition']
+    
+    # Verify session data was stored correctly
+    with client.session_transaction() as sess:
+        assert sess['liascript_content'] == "# Final Liascript Content\n\nGenerated content here."
+        assert sess['download_zip_filename'] == f"liascript_course_{mocked_session_id}.zip"
+
+def test_download_course_security(client):
+    """Test security checks in the download route."""
+    # Test with suspicious filenames that should be rejected
+    suspicious_filenames = [
+        '../config.txt',  # Path traversal
+        'liascript_course_../../passwd',  # Path traversal within allowed prefix
+        'malicious.php',  # Wrong format entirely
+        'liascript_course_<script>.zip'  # Attempt at XSS
+    ]
+    
+    for filename in suspicious_filenames:
+        # Check if we get a redirect from the download route
+        response = client.get(f'/download/{filename}')
+        # Either we get a redirect to index or a 404
+        assert response.status_code in [302, 404]
+        
+        # If we got a redirect (302), follow it and check for the flash message
+        if response.status_code == 302:
+            redirect_response = client.get(response.location)
+            assert redirect_response.status_code == 200
+            assert b'Invalid download filename' in redirect_response.data

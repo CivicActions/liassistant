@@ -8,18 +8,41 @@
 </head>
 <body>
     <h1>Liascript Course Generator</h1>
-    {% with messages = get_flashed_messages() %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
-        <ul class=flashes>
-        {% for message in messages %}
-          <li>{{ message }}</li>
+        <ul class="flashes">
+        {% for category, message in messages %}
+          <li {% if category != 'message' %}class="{{ category }}"{% endif %}>{{ message | safe }}</li>
         {% endfor %}
         </ul>
       {% endif %}
     {% endwith %}
     <form method="POST" action="{{ url_for('upload') }}" enctype="multipart/form-data">
-        <p><input type="file" name="file"></p>
-        <p><input type="submit" value="Upload"></p>
+        <div class="form-group">
+            <label for="file">Select file (PPTX or PDF):</label>
+            <p><input type="file" name="file" id="file"></p>
+        </div>
+        
+        <div class="form-group">
+            <label>Generation mode:</label>
+            <div class="radio-options">
+                <label>
+                    <input type="radio" name="mode" value="basic" checked> Basic
+                    <span class="description">(Simple conversion to Liascript)</span>
+                </label>
+                <label>
+                    <input type="radio" name="mode" value="full"> Full
+                    <span class="description">(Enhanced with interactive elements)</span>
+                </label>
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label for="custom_instructions">Custom instructions (optional):</label>
+            <textarea name="custom_instructions" id="custom_instructions" rows="4" placeholder="Add any specific instructions for the LLM here..."></textarea>
+        </div>
+        
+        <p><input type="submit" value="Upload and Generate" class="button"></p>
     </form>
 </body>
 </html>

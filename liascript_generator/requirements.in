@@ -3,3 +3,4 @@ litellm
 markitdown[all]
 python-dotenv
 pytest-mock
+google-cloud-aiplatform
