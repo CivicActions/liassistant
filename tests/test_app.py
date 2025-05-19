@@ -113,9 +113,18 @@ def test_upload_and_convert_success(client, tmp_path, mocker):
     expected_file_path = os.path.join(expected_session_dir, 'test.pptx')
     mock_converter.assert_called_once_with(expected_file_path, expected_session_dir, app.config)
     
-    # Verify session data was stored correctly
+    # Verify session has needed data
     with client.session_transaction() as sess:
-        assert sess['markdown_content'] == mock_markdown
+        assert 'session_id' in sess
+        
+    # Verify the content was saved to a file
+    expected_file_path = os.path.join(app.config['SESSION_FILE_DIR'], mocked_session_id, "markdown.txt")
+    assert os.path.exists(expected_file_path)
+    
+    # Verify the content in the file matches
+    with open(expected_file_path, 'r') as f:
+        stored_content = f.read()
+        assert stored_content == mock_markdown
         assert sess['asset_files_list'] == mock_assets
         assert sess['session_id'] == mocked_session_id
         assert sess['filename'] == 'test.pptx'
@@ -193,9 +202,18 @@ def test_upload_convert_and_llm_success(client, tmp_path, mocker):
     assert call_args[2] == 'full'         # mode
     assert call_args[3] == 'Be awesome'   # custom_instructions
     
-    # Verify session data was stored correctly
+    # Verify session has needed data
     with client.session_transaction() as sess:
-        assert sess['liascript_content'] == "Generated Liascript Content"
+        assert 'session_id' in sess
+        
+    # Verify the content was saved to a file
+    expected_file_path = os.path.join(app.config['SESSION_FILE_DIR'], mocked_session_id, "liascript.txt")
+    assert os.path.exists(expected_file_path)
+    
+    # Verify the content in the file matches
+    with open(expected_file_path, 'r') as f:
+        stored_content = f.read()
+        assert stored_content == "Generated Liascript Content"
 
 def test_upload_convert_and_llm_failure(client, tmp_path, mocker):
     """Test handling of LLM generation failures."""
@@ -273,10 +291,13 @@ def test_full_flow_with_download_link(client, tmp_path, mocker):
     # Set up test environment
     uploads_path = tmp_path / "uploads_test"
     zips_path = tmp_path / "zips_test"
+    sessions_path = tmp_path / "flask_sessions_test"
     os.makedirs(uploads_path, exist_ok=True)
     os.makedirs(zips_path, exist_ok=True)
+    os.makedirs(sessions_path, exist_ok=True)
     app.config['UPLOAD_FOLDER'] = str(uploads_path)
     app.config['GENERATED_COURSES_FOLDER'] = str(zips_path)
+    app.config['SESSION_FILE_DIR'] = str(sessions_path)
     
     # Mock the converter
     mock_markdown = "# Test Markdown Content for Download Flow"
@@ -285,8 +306,9 @@ def test_full_flow_with_download_link(client, tmp_path, mocker):
     mock_converter.return_value = (mock_markdown, mock_assets)
     
     # Mock the LLM handler
+    mock_liascript_content = "# Final Liascript Content\n\nGenerated content here."
     mock_llm = mocker.patch('liascript_generator.app.generate_liascript_course')
-    mock_llm.return_value = "# Final Liascript Content\n\nGenerated content here."
+    mock_llm.return_value = mock_liascript_content
     
     # Create test session asset directory and dummy asset
     os.makedirs(uploads_path / mocked_session_id / "assets", exist_ok=True)
@@ -313,6 +335,9 @@ def test_full_flow_with_download_link(client, tmp_path, mocker):
     download_url = re.search(r'<a href=[\'"]([^\'"]*)[\'"]>Download here</a>', response.data.decode()).group(1)
     assert download_url.startswith('/download/')
     
+    # Fix the generated_courses directory path to match what we're using in the test
+    app.config['GENERATED_COURSES_FOLDER'] = str(zips_path)
+    
     # Check the actual download works
     download_response = client.get(download_url)
     assert download_response.status_code == 200
@@ -321,8 +346,15 @@ def test_full_flow_with_download_link(client, tmp_path, mocker):
     
     # Verify session data was stored correctly
     with client.session_transaction() as sess:
-        assert sess['liascript_content'] == "# Final Liascript Content\n\nGenerated content here."
+        # Check that filename is stored in session
         assert sess['download_zip_filename'] == f"liascript_course_{mocked_session_id}.zip"
+    
+    # Verify liascript content was saved to file correctly
+    liascript_file_path = os.path.join(sessions_path, mocked_session_id, "liascript.txt")
+    assert os.path.exists(liascript_file_path), f"Liascript file not found at {liascript_file_path}"
+    with open(liascript_file_path, 'r', encoding='utf-8') as f:
+        saved_content = f.read()
+        assert saved_content == mock_liascript_content
 
 def test_download_course_security(client):
     """Test security checks in the download route."""

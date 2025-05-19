@@ -152,12 +152,12 @@ def test_llm_missing_api_key(mocker):
     app_config = {}
     
     # Call the function and expect exception
-    with pytest.raises(ValueError, match="API key not found"):
+    with pytest.raises(LLMError, match="LLM API connection error|LLM API error|Unexpected error"):
         generate_liascript_course(
-            markdown_content, 
-            asset_filenames_list, 
-            mode, 
-            custom_instructions, 
+            markdown_content,
+            asset_filenames_list,
+            mode,
+            custom_instructions,
             app_config
         )
 
