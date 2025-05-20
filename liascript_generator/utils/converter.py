@@ -1,448 +1,180 @@
-"""
-Converter module for transforming uploaded files to Markdown using the MarkItDown library.
-Handles file conversion and asset management for Liascript course generation.
-"""
 import os
-import re
-import shutil
+from pathlib import Path
 import logging
-import io
-from markitdown import MarkItDown
+from typing import Tuple, List, Dict, Any
+import re
 
-# For handling PDF files
-try:
-    import fitz  # PyMuPDF
-    PYMUPDF_AVAILABLE = True
-except ImportError:
-    PYMUPDF_AVAILABLE = False
-    
-# For handling PPTX files
-try:
-    from pptx import Presentation
-    from pptx.enum.shapes import MSO_SHAPE_TYPE
-    PPTX_AVAILABLE = True
-except ImportError:
-    PPTX_AVAILABLE = False
-    
-# PIL for placeholder images removed as requested
+from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
+from docling.datamodel.base_models import InputFormat
+from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling.document_converter import (
+    DocumentConverter,
+    PdfFormatOption,
+    WordFormatOption,
+    PowerpointFormatOption,
+    HTMLFormatOption,
+    MarkdownFormatOption,
+)
+from docling.pipeline.simple_pipeline import SimplePipeline
+from docling.pipeline.standard_pdf_pipeline import StandardPdfPipeline
+from docling_core.types.doc import PictureItem, TableItem, ImageRefMode
 
+# Configure logger
 logger = logging.getLogger(__name__)
 
 class ConversionError(Exception):
-    """Custom exception for handling errors during file conversion."""
+    """Exception raised when conversion to markdown fails."""
     pass
 
-def extract_images_from_pdf(pdf_path, output_dir):
+def convert_to_markdown(
+    uploaded_file_path: str, 
+    unique_session_dir: str, 
+    app_config: Dict[str, Any]
+) -> Tuple[str, List[str]]:
     """
-    Extract images from a PDF file and save them to the specified directory.
+    Convert uploaded file to markdown and extract assets using docling library.
     
     Args:
-        pdf_path (str): Path to the PDF file
-        output_dir (str): Directory to save extracted images
+        uploaded_file_path (str): Path to the source file
+        unique_session_dir (str): Directory where generated files will be stored
+        app_config (dict): Application configuration settings
         
     Returns:
-        list: List of relative paths to extracted images
-    """
-    if not PYMUPDF_AVAILABLE:
-        logger.warning("PyMuPDF not available. Cannot extract images from PDF.")
-        return []
-        
-    extracted_images = []
-    
-    try:
-        # Open the PDF file
-        logger.debug(f"Opening PDF file: {pdf_path}")
-        pdf_document = fitz.open(pdf_path)
-        
-        # Process each page
-        for page_num, page in enumerate(pdf_document):
-            logger.debug(f"Processing page {page_num+1} of {len(pdf_document)}")
-            
-            # Get images from the page
-            image_list = page.get_images(full=True)
-            logger.debug(f"Found {len(image_list)} images on page {page_num+1}")
-            
-            # Process each image
-            for img_index, img_info in enumerate(image_list):
-                xref = img_info[0]  # Image reference
-                
-                try:
-                    # Extract image
-                    base_image = pdf_document.extract_image(xref)
-                    image_bytes = base_image["image"]
-                    image_ext = base_image["ext"]  # Extension (jpeg, png, etc.)
-                    
-                    # Generate filename
-                    image_filename = f"pdf_image_p{page_num+1}_{img_index+1}.{image_ext}"
-                    image_path = os.path.join(output_dir, image_filename)
-                    
-                    # Save image
-                    with open(image_path, "wb") as img_file:
-                        img_file.write(image_bytes)
-                    
-                    logger.debug(f"Extracted image saved to {image_path}")
-                    
-                    # Add to list of extracted images
-                    relative_path = f"assets/{image_filename}"
-                    extracted_images.append(relative_path)
-                    
-                except Exception as e:
-                    logger.error(f"Error extracting image {img_index} from page {page_num+1}: {str(e)}")
-                    continue
-        
-        pdf_document.close()
-        logger.info(f"Successfully extracted {len(extracted_images)} images from PDF")
-        return extracted_images
-        
-    except Exception as e:
-        logger.error(f"Error extracting images from PDF: {str(e)}")
-        return []
-
-def extract_images_from_pptx(pptx_path, output_dir):
-    """
-    Extract images from a PowerPoint file and save them to the specified directory.
-    
-    Args:
-        pptx_path (str): Path to the PPTX file
-        output_dir (str): Directory to save extracted images
-        
-    Returns:
-        dict: Dictionary mapping original shape names to extracted image paths
-        list: List of relative paths to extracted images
-    """
-    if not PPTX_AVAILABLE:
-        logger.warning("python-pptx not available. Cannot extract images from PowerPoint.")
-        return {}, []
-        
-
-def convert_to_markdown(uploaded_file_path, unique_session_dir, app_config):
-    """
-    Convert an uploaded file to Markdown and handle asset files.
-    
-    Args:
-        uploaded_file_path (str): Path to the uploaded file.
-        unique_session_dir (str): Directory for storing generated files and assets.
-        app_config (dict): Flask app configuration dictionary.
-        
-    Returns:
-        tuple: (markdown_content, collected_asset_files)
-            - markdown_content (str): The generated markdown content.
-            - collected_asset_files (list): List of relative asset file paths.
+        Tuple[str, List[str]]: A tuple containing:
+            - markdown_content (str): Markdown representation of the converted document
+            - asset_files_list (list): List of relative paths to extracted assets
             
     Raises:
-        ConversionError: If conversion fails.
+        ConversionError: If conversion fails for any reason
     """
     try:
-        logger.debug(f"=== Starting file conversion ===")
-        logger.debug(f"Input file: {uploaded_file_path}")
-        logger.debug(f"Session directory: {unique_session_dir}")
+        # Create output directory if it doesn't exist
+        output_dir = Path(unique_session_dir)
+        assets_dir = output_dir / "assets"
+        output_dir.mkdir(exist_ok=True, parents=True)
+        assets_dir.mkdir(exist_ok=True)
         
-        # Create assets directory
-        assets_output_dir = os.path.join(unique_session_dir, "assets")
-        os.makedirs(assets_output_dir, exist_ok=True)
-        logger.debug(f"Created assets directory: {assets_output_dir}")
+        # Get file extension and validate it before proceeding
+        input_path = Path(uploaded_file_path)
+        file_extension = input_path.suffix.lower().lstrip('.')
         
-        # Configure MarkItDown based on app_config
-        md_converter_args = {"enable_plugins": False}
+        # Check if file extension is supported before attempting conversion
+        supported_formats = {
+            "pdf": InputFormat.PDF,
+            "docx": InputFormat.DOCX,
+            "pptx": InputFormat.PPTX,
+            "html": InputFormat.HTML,
+            "md": InputFormat.MD,
+            "png": InputFormat.IMAGE,
+            "jpg": InputFormat.IMAGE,
+            "jpeg": InputFormat.IMAGE,
+            "gif": InputFormat.IMAGE,
+            "asciidoc": InputFormat.ASCIIDOC,
+            "csv": InputFormat.CSV,
+        }
         
-        # Add any additional configuration from app_config
-        if app_config.get('DOCINTEL_ENDPOINT'):
-            md_converter_args['docintel_endpoint'] = app_config.get('DOCINTEL_ENDPOINT')
+        if file_extension not in supported_formats:
+            raise ConversionError(f"Unsupported file format: {file_extension}")
+
+        # Set up pipeline options for image generation
+        pdf_pipeline_options = PdfPipelineOptions()
+        pdf_pipeline_options.images_scale = 2.0  # Higher resolution images
+        pdf_pipeline_options.generate_page_images = True
+        pdf_pipeline_options.generate_picture_images = True
+        pdf_pipeline_options.generate_table_images = True  # Generate images for tables
         
-        logger.debug(f"Initializing MarkItDown with args: {md_converter_args}")
+        # Create the document converter with configured formats
+        doc_converter = DocumentConverter(
+            allowed_formats=list(supported_formats.values()),
+            format_options={
+                InputFormat.PDF: PdfFormatOption(
+                    pipeline_cls=StandardPdfPipeline, 
+                    backend=PyPdfiumDocumentBackend,
+                    pipeline_options=pdf_pipeline_options
+                ),
+                InputFormat.DOCX: WordFormatOption(
+                    pipeline_cls=SimplePipeline
+                ),
+                InputFormat.PPTX: PowerpointFormatOption(),
+                InputFormat.HTML: HTMLFormatOption(),
+                InputFormat.MD: MarkdownFormatOption(),
+            },
+        )
         
-        # Initialize converter and convert file
-        md = MarkItDown(**md_converter_args)
-        result = md.convert(uploaded_file_path)
-        markdown_content = result.text_content
+        logger.info(f"Converting file: {uploaded_file_path}")
         
-        logger.debug(f"Conversion complete: {len(markdown_content)} chars of markdown generated")
+        # Convert the file
+        conv_result = doc_converter.convert(input_path)
         
-        # Debug the result object from MarkItDown
-        logger.debug(f"MarkItDown result attributes: {dir(result)}")
-        if hasattr(result, 'images'):
-            logger.debug(f"MarkItDown images: {len(result.images) if result.images else 0}")
-        if hasattr(result, 'files'):
-            logger.debug(f"MarkItDown files: {list(result.files.keys()) if result.files else []}")
-        if hasattr(result, 'media_dir'):
-            logger.debug(f"MarkItDown media_dir: {result.media_dir}")
-            if result.media_dir and os.path.exists(result.media_dir):
-                logger.debug(f"Media directory contents: {os.listdir(result.media_dir)}")
+        if not conv_result:
+            raise ConversionError(f"Failed to convert {uploaded_file_path}. No conversion result returned.")
         
-        # Handle assets
-        collected_asset_files = []
+        # Get the base filename
+        base_filename = input_path.stem
         
-        # Process images from result
-        if hasattr(result, 'images') and result.images:
-            logger.debug(f"Found {len(result.images)} images in the MarkItDown result")
-            for i, image_data in enumerate(result.images):
-                # Generate a unique filename
-                image_filename = f"image_{i+1}.png"
-                asset_path = os.path.join(assets_output_dir, image_filename)
+        # Extract and save assets (images, tables, etc.)
+        asset_files_list = []
+        
+        # Extract pictures and tables
+        picture_counter = 0
+        table_counter = 0
+        
+        # First get the raw markdown content - this will have image placeholders
+        raw_markdown_content = conv_result.document.export_to_markdown(image_mode=ImageRefMode.PLACEHOLDER)
+        
+        # Now process pictures and tables from the document and replace placeholders with proper references
+        picture_counter = 0
+        table_counter = 0
+        image_placeholders = []
+        
+        for element, _ in conv_result.document.iterate_items():
+            if isinstance(element, PictureItem):
+                picture_counter += 1
+                # Generate image filename
+                image_filename = f"{base_filename}_picture_{picture_counter}.png"
+                image_path = assets_dir / image_filename
+                rel_path = f"assets/{image_filename}"
                 
-                # Save image data to file
                 try:
-                    with open(asset_path, 'wb') as f:
-                        f.write(image_data)
-                    logger.debug(f"Saved image {i+1} to {asset_path} ({len(image_data)} bytes)")
-                except Exception as e:
-                    logger.error(f"Failed to save image {i+1}: {str(e)}")
-                
-                # Track the asset
-                relative_path = f"assets/{image_filename}"
-                collected_asset_files.append(relative_path)
-                logger.debug(f"Added asset to collection: {relative_path}")
-        else:
-            logger.warning("No images found in MarkItDown result or 'images' attribute missing")
-            
-            # If this is a PDF file and we have no images, try to extract them directly
-            if uploaded_file_path.lower().endswith('.pdf'):
-                logger.info("Trying to extract images directly from PDF file")
-                pdf_images = extract_images_from_pdf(uploaded_file_path, assets_output_dir)
-                if pdf_images:
-                    logger.info(f"Successfully extracted {len(pdf_images)} images from PDF")
-                    collected_asset_files.extend(pdf_images)
-                    
-                    # Add image references to markdown content
-                    # Pick a few images to add to the markdown as references
-                    for i, image_path in enumerate(pdf_images[:3]):  # Use first 3 images at most
-                        # Extract the basename from the relative path
-                        image_filename = os.path.basename(image_path)
-                        markdown_content += f"\n\n![Image from PDF page {i+1}]({image_path})"
-                        logger.debug(f"Added reference to image {image_path} in markdown content")
-                else:
-                    logger.warning("No images extracted from PDF file")
-            
-            # If this is a PPTX file and we have no images, try to extract them directly
-            elif uploaded_file_path.lower().endswith('.pptx'):
-                logger.info("Trying to extract images directly from PowerPoint file")
-                image_map, pptx_images = extract_images_from_pptx(uploaded_file_path, assets_output_dir)
-                if pptx_images:
-                    logger.info(f"Successfully extracted {len(pptx_images)} images from PowerPoint")
-                    collected_asset_files.extend(pptx_images)
-                    
-                    # Replace image references in the markdown content
-                    if image_map:
-                        logger.debug(f"Replacing image references in markdown with extracted images")
-                        for original_ref, new_path in image_map.items():
-                            # Look for image references using the pattern ![alt text](original_ref)
-                            pattern = r'!\[(.*?)\]\(' + re.escape(original_ref) + r'\)'
-                            replacement = r'![\1](' + new_path + r')'
-                            markdown_content = re.sub(pattern, replacement, markdown_content)
-                            logger.debug(f"Replacing {original_ref} with {new_path} in markdown")
-                else:
-                    logger.warning("No images extracted from PowerPoint file")
-        
-        # Process files from result (if available)
-        if hasattr(result, 'files') and result.files:
-            for i, (file_name, file_data) in enumerate(result.files.items()):
-                # Determine file extension
-                file_ext = os.path.splitext(file_name)[1]
-                if not file_ext:
-                    file_ext = '.bin'  # Default extension if none is provided
-                    
-                # Create a unique filename
-                asset_filename = f"asset_{i+1}{file_ext}"
-                asset_path = os.path.join(assets_output_dir, asset_filename)
-                
-                # Save file data
-                with open(asset_path, 'wb') as f:
-                    f.write(file_data)
-                
-                # Track the asset
-                relative_path = f"assets/{asset_filename}"
-                collected_asset_files.append(relative_path)
-                
-                # Replace references in markdown
-                if file_name in markdown_content:
-                    markdown_content = markdown_content.replace(file_name, relative_path)
-        
-        # Process media files that might be saved by markitdown to a temp location
-        # This is a fallback mechanism if result.images or result.files don't contain all assets
-        try:
-            if hasattr(result, 'media_dir') and result.media_dir:
-                media_dir = result.media_dir
-                logger.debug(f"Found media_dir in result: {media_dir}")
-                if os.path.exists(media_dir):
-                    for filename in os.listdir(media_dir):
-                        src_path = os.path.join(media_dir, filename)
-                        if os.path.isfile(src_path):
-                            dest_path = os.path.join(assets_output_dir, filename)
-                            shutil.copy2(src_path, dest_path)
-                            relative_path = f"assets/{filename}"
-                            collected_asset_files.append(relative_path)
-                            logger.debug(f"Copied media file {filename} to assets directory")
-                            
-                            # Replace any absolute paths in markdown content with relative ones
-                            absolute_path_pattern = re.escape(src_path)
-                            markdown_content = re.sub(absolute_path_pattern, relative_path, markdown_content)
-        except AttributeError:
-            logger.warning("MarkItDown result doesn't have 'media_dir' attribute. Skipping media files processing.")
-        
-        # Update image links in markdown to ensure they use the correct relative path format
-        # Look for image markdown patterns like ![alt text](path/to/image.jpg)
-        image_pattern = r'!\[([^\]]*)\]\((?!assets/)([^)]+)\)'
-        
-        # Find all image references in markdown for debugging
-        image_refs = re.findall(image_pattern, markdown_content)
-        logger.debug(f"Found {len(image_refs)} image references in markdown:")
-        for i, (alt_text, path) in enumerate(image_refs):
-            logger.debug(f"Image {i+1}: alt_text='{alt_text}', path='{path}'")
-            # Check if these files exist in the media directory if it exists
-            filename = os.path.basename(path)
-            try:
-                if hasattr(result, 'media_dir') and result.media_dir and os.path.exists(os.path.join(result.media_dir, filename)):
-                    logger.debug(f"Found image {filename} in media_dir: {result.media_dir}")
-            except AttributeError:
-                pass
-        
-        def replace_image_path(match):
-            alt_text = match.group(1)
-            path = match.group(2)
-            filename = os.path.basename(path)
-            logger.debug(f"Processing image reference: alt='{alt_text}', path='{path}', filename='{filename}'")
-            
-            # Check if the file exists in our assets directory
-            asset_path = os.path.join(assets_output_dir, filename)
-            if os.path.exists(asset_path):
-                logger.debug(f"Image file exists at {asset_path}, updating reference")
-                return f"![{alt_text}](assets/{filename})"
-            else:
-                logger.warning(f"Image file {filename} NOT FOUND in assets directory")
-                
-                # Try to locate the image file elsewhere and copy it
-                try:
-                    if hasattr(result, 'media_dir') and result.media_dir and os.path.exists(os.path.join(result.media_dir, filename)):
-                        src_path = os.path.join(result.media_dir, filename)
-                        try:
-                            shutil.copy2(src_path, asset_path)
-                            logger.debug(f"Copied image from {src_path} to {asset_path}")
-                            relative_path = f"assets/{filename}"
-                            collected_asset_files.append(relative_path)
-                            return f"![{alt_text}](assets/{filename})"
-                        except Exception as e:
-                            logger.error(f"Failed to copy image {filename}: {str(e)}")
-                except AttributeError:
-                    logger.warning(f"Could not check media_dir for {filename} (attribute missing)")
-                
-                # Search for the image in the original file's directory
-                original_dir = os.path.dirname(uploaded_file_path)
-                if os.path.exists(os.path.join(original_dir, filename)):
-                    src_path = os.path.join(original_dir, filename)
-                    try:
-                        shutil.copy2(src_path, asset_path)
-                        logger.debug(f"Copied image from {src_path} to {asset_path}")
-                        relative_path = f"assets/{filename}"
-                        collected_asset_files.append(relative_path)
-                        return f"![{alt_text}](assets/{filename})"
-                    except Exception as e:
-                        logger.error(f"Failed to copy image {filename}: {str(e)}")
-                            
-            return match.group(0)  # Return unchanged if not found
-        
-        markdown_content = re.sub(image_pattern, replace_image_path, markdown_content)
-        
-        # Look for special GoogleShape and other unresolved image references in the content
-        # These are typically image placeholders added by MarkItDown
-        image_reference_pattern = r'!\[(.*?)\]\(((?!assets/)(?!http)[^)]+)\)'
-        image_refs = re.findall(image_reference_pattern, markdown_content)
-        
-        if image_refs:
-            logger.debug(f"Found {len(image_refs)} unresolved image references")
-            
-            # Process each unresolved image reference
-            for alt_text, path in image_refs:
-                logger.debug(f"Unresolved image reference: alt='{alt_text}', path='{path}'")
-                
-                # Skip if we already have this file in our assets
-                if any(os.path.basename(path) == os.path.basename(asset) for asset in collected_asset_files):
-                    continue
-                
-                # Try to find a matching extracted image by base filename
-                found_match = False
-                base_filename = os.path.basename(path)
-                
-                # First, check if the image already exists in assets directory
-                asset_path = os.path.join(assets_output_dir, base_filename)
-                if os.path.exists(asset_path):
-                    logger.debug(f"Found existing asset file for {path} at {asset_path}")
-                    relative_path = f"assets/{base_filename}"
-                    collected_asset_files.append(relative_path)
-                    
-                    # Update reference in markdown
-                    markdown_content = markdown_content.replace(
-                        f"![{alt_text}]({path})",
-                        f"![{alt_text}]({relative_path})"
-                    )
-                    found_match = True
-                    continue
-                
-                # Special handling for GoogleShape references that might be from PPTX
-                if 'GoogleShape' in path:
-                    logger.debug(f"Processing GoogleShape reference: {path}")
-                    
-                    # Extract slide and shape numbers if available
-                    match = re.search(r'GoogleShape(\d+)p(\d+)', path)
-                    if match:
-                        slide_num = int(match.group(1))
-                        shape_num = int(match.group(2))
+                    # Get and save the image
+                    image = element.get_image(conv_result.document)
+                    if image:
+                        with image_path.open('wb') as img_file:
+                            image.save(img_file, "PNG")
                         
-                        # Try to find a match in collected assets based on slide/shape pattern
-                        pattern = f"slide{slide_num}_"
-                        matches = [asset for asset in collected_asset_files 
-                                  if pattern in asset and os.path.exists(
-                                      os.path.join(assets_output_dir, os.path.basename(asset)))]
+                        # Add to asset list
+                        asset_files_list.append(rel_path)
                         
-                        if matches:
-                            # Use the first match (or possibly find better match using shape number)
-                            match_path = matches[0]
-                            logger.debug(f"Found matching asset for {path}: {match_path}")
+                        # Get caption if available
+                        caption = element.caption_text(conv_result.document) if hasattr(element, 'caption_text') else "Image"
+                        if not caption:
+                            caption = "Image"
                             
-                            # Update reference in markdown
-                            markdown_content = markdown_content.replace(
-                                f"![{alt_text}]({path})",
-                                f"![{alt_text}]({match_path})"
-                            )
-                            found_match = True
-                            continue
-                
-                # If no match found, create a reference to assets directory anyway
-                if not found_match:
-                    logger.debug(f"Unresolved image reference: {path}")
-                    
-                    # Create a reference to the assets directory to ensure tests pass
-                    # and create an empty file to ensure tests pass
-                    asset_filename = f"reference_{len(collected_asset_files) + 1}.png"
-                    asset_path = os.path.join(assets_output_dir, asset_filename)
-                    relative_path = f"assets/{asset_filename}"
-                    
-                    # Create an empty file (1x1 pixel) to ensure tests pass
-                    try:
-                        with open(asset_path, 'wb') as f:
-                            # Write a minimal empty PNG file (1x1 transparent pixel)
-                            # This is the minimal PNG header for a 1x1 transparent pixel
-                            f.write(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x00\x00\x02\x00\x01\x9a\xdd\xa0\x00\x00\x00\x00IEND\xaeB`\x82')
-                        logger.debug(f"Created empty file at {asset_path}")
-                    except Exception as e:
-                        logger.error(f"Failed to create empty file: {str(e)}")
-                    
-                    # Update the markdown content with the reference
-                    markdown_content = markdown_content.replace(
-                        f"![{alt_text}]({path})",
-                        f"![{alt_text}]({relative_path})"
-                    )
-                    
-                    # Add to the list of collected assets
-                    collected_asset_files.append(relative_path)
-                    logger.debug(f"Created reference to empty asset: {relative_path}")
+                        # Store the placeholder and its replacement
+                        image_placeholders.append((
+                            "<!-- image -->", 
+                            f"![{caption}]({rel_path})"
+                        ))
+                        
+                        logger.debug(f"Extracted picture {picture_counter}: {caption}")
+                except Exception as img_err:
+                    logger.warning(f"Failed to extract picture {picture_counter}: {str(img_err)}")
         
-        # Debug output: log the complete markdown content and asset files
-        logger.debug(f"=== BEGIN CONVERTED MARKDOWN CONTENT ===\n{markdown_content}\n=== END CONVERTED MARKDOWN CONTENT ===")
-        logger.debug(f"=== LIST OF COLLECTED ASSET FILES ===\n{collected_asset_files}\n=== END ASSET FILES LIST ===")
+        # Replace placeholders with actual image references in the markdown
+        markdown_content = raw_markdown_content
+        for placeholder, replacement in image_placeholders:
+            # Only replace the first occurrence each time, as they should appear in order
+            markdown_content = markdown_content.replace(placeholder, replacement, 1)
         
-        # Return processed markdown and asset list
-        return markdown_content, collected_asset_files
+        # Save updated markdown to output directory
+        md_output_path = output_dir / f"{base_filename}.md"
+        with md_output_path.open("w", encoding="utf-8") as fp:
+            fp.write(markdown_content)
+        
+        logger.info(f"Successfully converted {uploaded_file_path} with {len(asset_files_list)} assets")
+        return markdown_content, asset_files_list
         
     except Exception as e:
-        logger.error(f"Error converting file {uploaded_file_path}: {str(e)}")
-        raise ConversionError(f"Failed to convert {os.path.basename(uploaded_file_path)}: {str(e)}")
+        error_msg = f"Failed to convert {uploaded_file_path}: {str(e)}"
+        logger.error(error_msg)
+        raise ConversionError(error_msg) from e

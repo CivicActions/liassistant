@@ -56,3 +56,4 @@ liascript_generator/generated_courses/
 liascript_generator/uploads/
 .env
 *.json
+files

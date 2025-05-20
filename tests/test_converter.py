@@ -1,138 +1,116 @@
-"""
-Tests for the file conversion utility.
-"""
 import os
-import re
 import pytest
-import sys
+import shutil
 from pathlib import Path
 
-# Add the project root to sys.path to ensure imports work correctly
-project_root = Path(__file__).parent.parent
-sys.path.insert(0, str(project_root))
+from liascript_generator.utils.converter import convert_to_markdown, ConversionError
 
-try:
-    from liascript_generator.utils.converter import convert_to_markdown, ConversionError
-except ImportError:
-    # Fallback to try alternative path
-    sys.path.insert(0, str(project_root / "liascript_generator"))
-    from utils.converter import convert_to_markdown, ConversionError
+# Define test file paths
+TEST_FILES_DIR = Path(__file__).parent / "test_files"
+TEST_PDF = TEST_FILES_DIR / "test_with_images.pdf"
+TEST_PPTX = TEST_FILES_DIR / "test_with_images.pptx"
 
 @pytest.fixture
-def test_pptx_path():
-    """Path to a test PPTX file."""
-    return os.path.join("tests", "test_files", "test.pptx")
+def temp_output_dir():
+    """Fixture to create and clean up a temporary output directory."""
+    temp_dir = Path(__file__).parent / "temp_test_output"
+    # Create the directory if it doesn't exist
+    os.makedirs(temp_dir, exist_ok=True)
+    yield temp_dir
+    # Clean up after the test
+    if temp_dir.exists():
+        shutil.rmtree(temp_dir)
 
 @pytest.fixture
-def test_pdf_path():
-    """Path to a test PDF file."""
-    return os.path.join("tests", "test_files", "test.pdf")
-
-@pytest.fixture
-def invalid_file_path():
-    """Path to an invalid file for testing error handling."""
-    return os.path.join("tests", "test_files", "random.bin")
-
-def test_convert_pptx_with_assets(test_pptx_path, tmp_path):
-    """Test converting a PPTX file with assets."""
-    # Setup
-    session_dir = tmp_path / "session_pptx"
-    os.makedirs(session_dir, exist_ok=True)
-    
-    # Execute
-    markdown_content, assets = convert_to_markdown(test_pptx_path, str(session_dir), {})
-    
-    # Assert
-    # Verify that we got markdown content
-    assert markdown_content, "Markdown content should not be empty"
-    
-    # Check that assets directory was created
-    assets_dir = session_dir / "assets"
-    assert os.path.isdir(assets_dir), "Assets directory should be created"
-    
-    # If there are assets, verify them, but don't fail if there aren't any
-    # (the test file might not have images)
-    if assets:
-        # Verify that all assets in the list exist
-        for asset_path in assets:
-            # Extract the filename from the relative path (assets/filename.ext)
-            filename = os.path.basename(asset_path)
-            assert os.path.exists(os.path.join(assets_dir, filename)), f"Asset {filename} should exist"
-        
-        # The asset paths should generally be included somewhere in the image references
-        # This test was too strict - images can be renamed, have placeholders created, etc.
-        # Just check that we have some image references that use the assets/ directory
-        image_refs = re.findall(r'!\[.*?\]\((assets/[^)]+)\)', markdown_content)
-        assert len(image_refs) > 0, "Markdown should include some image references to assets/"
-
-def test_convert_pdf_with_assets(test_pdf_path, tmp_path):
-    """Test converting a PDF file with assets."""
-    # Setup
-    session_dir = tmp_path / "session_pdf"
-    os.makedirs(session_dir, exist_ok=True)
-    
-    # Execute
-    markdown_content, assets = convert_to_markdown(test_pdf_path, str(session_dir), {})
-    
-    # Assert
-    # Verify that we got markdown content
-    assert markdown_content, "Markdown content should not be empty"
-    
-    # Check that assets directory was created
-    assets_dir = session_dir / "assets"
-    assert os.path.isdir(assets_dir), "Assets directory should be created"
-    
-    # There might be assets collected or not, depending on the PDF content
-    if assets:
-        # Verify that all assets in the list exist
-        for asset_path in assets:
-            # Extract the filename from the relative path (assets/filename.ext)
-            filename = os.path.basename(asset_path)
-            assert os.path.exists(os.path.join(assets_dir, filename)), f"Asset {filename} should exist"
-        
-        # Check if markdown contains references to assets
-        for asset_path in assets:
-            # The asset path should be properly referenced in the markdown
-            assert re.search(f"\\({re.escape(asset_path)}\\)", markdown_content) or \
-                   re.search(f"\\[{re.escape(asset_path)}\\]", markdown_content), \
-                   f"Markdown should reference {asset_path}"
-
-def test_conversion_error_handling(invalid_file_path, tmp_path):
-    """Test error handling with an invalid file."""
-    # Setup
-    session_dir = tmp_path / "session_error"
-    os.makedirs(session_dir, exist_ok=True)
-    
-    # Execute & Assert
-    with pytest.raises(ConversionError) as excinfo:
-        convert_to_markdown(invalid_file_path, str(session_dir), {})
-    
-    # Verify error message contains the filename
-    assert os.path.basename(invalid_file_path) in str(excinfo.value), \
-           "Error message should include the filename"
-
-def test_custom_config_options(test_pdf_path, tmp_path):
-    """Test passing custom configuration options."""
-    # Setup
-    session_dir = tmp_path / "session_custom_config"
-    os.makedirs(session_dir, exist_ok=True)
-    
-    # Create a custom app_config with some settings
-    custom_config = {
-        'DOCINTEL_ENDPOINT': 'https://example.com/api'
+def app_config():
+    """Fixture to provide a basic app configuration."""
+    return {
+        "force_ocr": False,
+        "debug": False
     }
+
+def test_pdf_conversion(temp_output_dir, app_config):
+    """Test PDF to markdown conversion with asset extraction."""
+    # Skip if test file doesn't exist
+    if not TEST_PDF.exists():
+        pytest.skip(f"Test file {TEST_PDF} not found")
     
-    # Execute - this should run without errors even if the endpoint isn't real
-    # We're just testing that the config gets passed through
-    try:
-        convert_to_markdown(test_pdf_path, str(session_dir), custom_config)
-        config_accepted = True
-    except ConversionError:
-        # It's okay if it fails due to the fake endpoint, but it should attempt to use it
-        config_accepted = True
-    except Exception as e:
-        # Other exceptions indicate a problem
-        config_accepted = False
-        pytest.fail(f"Unexpected exception: {e}")
+    # Convert the PDF file
+    markdown_content, asset_files = convert_to_markdown(
+        str(TEST_PDF),
+        str(temp_output_dir),
+        app_config
+    )
     
-    assert config_accepted, "Should accept custom configuration options"
+    print(markdown_content)
+    # Assert that markdown content was generated
+    assert markdown_content, "Markdown content should not be empty"
+    
+    # Assert that assets were extracted
+    assert len(asset_files) > 0, "Should have extracted at least one asset"
+    
+    # Check that all referenced assets exist
+    for asset_path in asset_files:
+        full_asset_path = temp_output_dir / asset_path
+        assert full_asset_path.exists(), f"Asset file {asset_path} should exist"
+    
+    # Verify that asset references in markdown are correct
+    for asset_path in asset_files:
+        # Check for properly formatted markdown image reference with full asset path
+        assert f"]({asset_path})" in markdown_content, f"Markdown should include proper reference to {asset_path}"
+
+def test_pptx_conversion(temp_output_dir, app_config):
+    """Test PPTX to markdown conversion with asset extraction."""
+    # Skip if test file doesn't exist
+    if not TEST_PPTX.exists():
+        pytest.skip(f"Test file {TEST_PPTX} not found")
+    
+    # Convert the PPTX file
+    markdown_content, asset_files = convert_to_markdown(
+        str(TEST_PPTX),
+        str(temp_output_dir),
+        app_config
+    )
+    
+    # Assert that markdown content was generated
+    assert markdown_content, "Markdown content should not be empty"
+    
+    # Assert that assets were extracted
+    assert len(asset_files) > 0, "Should have extracted at least one asset"
+    
+    # Check that all referenced assets exist
+    for asset_path in asset_files:
+        full_asset_path = temp_output_dir / asset_path
+        assert full_asset_path.exists(), f"Asset file {asset_path} should exist"
+    
+    # Verify that asset references in markdown are correct
+    for asset_path in asset_files:
+        # Check for properly formatted markdown image reference with full asset path
+        assert f"]({asset_path})" in markdown_content, f"Markdown should include proper reference to {asset_path}"
+
+def test_invalid_file_conversion(temp_output_dir, app_config):
+    """Test error handling for invalid file conversion."""
+    non_existent_file = TEST_FILES_DIR / "non_existent.pdf"
+    
+    # Attempt to convert a non-existent file should raise ConversionError
+    with pytest.raises(ConversionError):
+        convert_to_markdown(
+            str(non_existent_file),
+            str(temp_output_dir),
+            app_config
+        )
+
+def test_unsupported_file_conversion(temp_output_dir, app_config):
+    """Test error handling for unsupported file types."""
+    # Create a temporary file with unsupported extension
+    unsupported_file = temp_output_dir / "test.xyz"
+    with open(unsupported_file, 'w') as f:
+        f.write("This is not a supported file format")
+    
+    # Attempt to convert an unsupported file should raise ConversionError
+    with pytest.raises(ConversionError):
+        convert_to_markdown(
+            str(unsupported_file),
+            str(temp_output_dir),
+            app_config
+        )

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "liascript-generator"
+version = "0.1.0"
+description = "LiaScript Generator Tool"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "docling>=2.32.0",
+    "flask>=3.1.1",
+    "google-cloud-aiplatform>=1.93.1",
+    "litellm>=1.70.0",
+    "pytest>=8.3.5",
+    "pytest-mock>=3.14.0",
+    "python-dotenv>=1.1.0",
+    "python-mock>=0.0.3",
+]
+
+[tool.setuptools]
+packages = ["liascript_generator"]
