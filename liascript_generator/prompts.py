@@ -78,6 +78,7 @@ PROMPT_INSTRUCTIONS = {
         * <!-- Suggestion: Add a quiz here based on the preceding content. -->
         * <!-- Suggestion: This section could benefit from a text-to-speech element for the definition. -->
         * <!-- Suggestion: Consider making this code block interactive if it's JavaScript, or suggest CodeRunner. -->
+5. Integrate speakers notes: Content from speakers notes that is relevant to the slide should be integrated seamlessly into the content. Irrelevant details such as speaker names, timing details or other development comments that wouldn't typically be spoken during a presentation can be removed.
 """,
 
     "GENERATE_QUIZZES": r"""

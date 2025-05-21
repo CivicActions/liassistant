@@ -7,6 +7,7 @@ import re
 from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling_core.types.doc.document import ContentLayer
 from docling.document_converter import (
     DocumentConverter,
     PdfFormatOption,
@@ -117,11 +118,15 @@ def convert_to_markdown(
         
         # Extract pictures and tables
         picture_counter = 0
-        table_counter = 0
+
+        # Content layers (BODY, FURNATURE) are used to include speakers notes for PowerPoint, but not for other formats
+        included_content_layers = [ContentLayer.BODY]
+        if conv_result.input.format == InputFormat.PPTX:
+            included_content_layers.append(ContentLayer.FURNITURE)
         
         # First get the raw markdown content - this will have image placeholders
-        raw_markdown_content = conv_result.document.export_to_markdown(image_mode=ImageRefMode.PLACEHOLDER)
-        
+        raw_markdown_content = conv_result.document.export_to_markdown(image_mode=ImageRefMode.PLACEHOLDER, included_content_layers=included_content_layers)
+
         # Now process pictures and tables from the document and replace placeholders with proper references
         picture_counter = 0
         table_counter = 0
