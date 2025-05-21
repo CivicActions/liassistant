@@ -6,6 +6,7 @@ import os
 import logging
 import litellm
 from litellm.exceptions import APIError, RateLimitError, Timeout, APIConnectionError
+from .. import prompts # Import the new prompts module
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +15,14 @@ class LLMError(Exception):
     pass
 
 
-def generate_liascript_course(markdown_content, asset_filenames_list, mode, custom_instructions, app_config):
+def generate_liascript_course(
+    markdown_content,
+    asset_filenames_list,
+    mode,
+    custom_instructions,
+    app_config,
+    prompt_options=None
+):
     """
     Generate a Liascript course from Markdown content using an LLM.
     
@@ -24,6 +32,7 @@ def generate_liascript_course(markdown_content, asset_filenames_list, mode, cust
         mode (str): Generation mode - 'basic' or 'full'.
         custom_instructions (str): User provided custom instructions for the LLM.
         app_config (dict): Flask app configuration dictionary.
+        prompt_options (dict, optional): Additional options for prompt customization (e.g., features to include).
         
     Returns:
         str: The generated Liascript course content.
@@ -32,6 +41,9 @@ def generate_liascript_course(markdown_content, asset_filenames_list, mode, cust
         LLMError: If there's an error with the LLM API or the generated content.
         ValueError: If required configuration is missing (e.g., API key).
     """
+    if prompt_options is None:
+        prompt_options = {}
+        
     try:
         # Get the model name from environment variable (fallback to app_config if set there)
         model_name = os.environ.get("LITELLM_MODEL", "") or app_config.get("LITELLM_MODEL_NAME", "gpt-3.5-turbo")
@@ -40,7 +52,8 @@ def generate_liascript_course(markdown_content, asset_filenames_list, mode, cust
         asset_files_str = "\n".join(asset_filenames_list) if asset_filenames_list else "No asset files available."
         
         # Construct the common prompt header
-        common_prompt = f"""You are an expert in creating educational courses using Liascript.
+        # This part remains, setting the overall context and providing the inputs.
+        common_prompt_header = f"""You are an expert in creating educational courses using Liascript.
 Your task is to convert the following Markdown content into a complete and valid Liascript course.
 The course should be structured logically based on the input content.
 Ensure all images and assets are correctly referenced. Asset files will be in an 'assets/' subdirectory relative to the main Liascript Markdown file.
@@ -55,60 +68,45 @@ The available asset files are:
 
 Custom instructions from the user:
 {custom_instructions}
-
-Generate ONLY the Liascript Markdown content. Do not include any explanatory text before or after the Liascript code.
-The Liascript course should start with a title and can include a table of contents.
-Use Liascript features to enhance readability and structure.
-For images, use the Liascript format: ![alt text](assets/image_name.png)
 """
         
-        # Add mode-specific instructions
+        # Mode-specific instructions will now come from the prompts module
+        mode_prompt_instructions = ""
         if mode.lower() == "basic":
-            mode_prompt = """
-Mode: Basic
-Directly convert the provided Markdown into a Liascript course.
-Focus on accurately representing the content structure (headings, paragraphs, lists, images, code blocks, etc.) using appropriate Liascript syntax.
-Do not add any new content, quizzes, or interactive elements not present in the original Markdown.
-Ensure all section breaks and content flow logically.
-Example of basic Liascript elements:
-# Course Title
-
-## Section 1
-Some text.
-
-![An image](assets/image1.png)
-
-### Subsection 1.1
-More text.
-
-```python
-print("Hello Liascript!")
-```
-"""
+            mode_description = "Mode: Basic\nYour goal is to create a functional Liascript course from the input Markdown with minimal changes other than essential Liascript syntax for document structure and basic Markdown extensions. Follow these instructions:"
+            mode_prompt_instructions = f"{mode_description}\n{prompts.PROMPT_INSTRUCTIONS['BASIC']}"
         else:  # Full mode
-            mode_prompt = """
-Mode: Full
-Transform the provided Markdown into an engaging and interactive Liascript course.
-In addition to converting the content, you MUST enrich the course by adding:
-1.  **Quiz Questions**: Create relevant multiple-choice, single-choice, or short answer quizzes for key sections. Use Liascript quiz syntax:
-    `?[(Question Text)]([ ] Incorrect Answer)[(X)] Correct Answer ([ ] Another Incorrect)`
-    `?{Type your answer here}`
-2.  **Interactive Elements**: Where appropriate, suggest or include interactive elements. This could involve:
-    * **Surveys**: `(!?Survey Title)[Option 1, Option 2, Option 3]`
-    * **Polls**: Similar to surveys.
-    * **Interactive Explanations**: Use text inputs `?{Placeholder for user input}` for reflection spots.
-    * **Embeddable Content**: If the original content mentions videos or external tools, suggest placeholders or use Liascript's multimedia embedding features if direct links are available (e.g., `@[youtube](video_id)`).
-3.  **Learning Objectives**: For each major section, define clear learning objectives.
-4.  **Summaries**: Provide concise summaries for key sections.
-5.  **Assessments**: If appropriate for the content, suggest or structure a small assessment section, possibly using a combination of quizzes or open questions.
-6.  **Use of Liascript Features**: Make full use of Liascript features like ASCII art diagrams, voice output for text `{{speak: Your text}}`, different types of notes/admonitions (`!> Note`, `?-> Question`, `X-> Tip`, `O-> Objective`), QR codes `@[qr](text to encode)`, and potentially simple scripts if the content implies interactivity that can be scripted (e.g., simple calculations).
-    Refer to the Liascript documentation for syntax: https://raw.githubusercontent.com/liaScript/docs/master/README.md
-Structure the course logically with a clear narrative. Break down complex topics into smaller, digestible Liascript "slides" or sections.
-Ensure all added elements are relevant to the original content and enhance the learning experience.
-"""
+            mode_description_full = "Mode: Full\nYour goal is to transform the provided Markdown into an engaging and interactive Liascript course. This involves applying Basic Mode rules first, and then enhancing the course with Extended Conversion rules. Follow these instructions carefully:"
+            
+            # Include the EXTENDED_CONVERSION section regardless of the prompt_options['extended_conversion'] value
+            # because Full mode always includes extended conversion
+            full_mode_details = (
+                f"Basic Mode Rules:\n{prompts.PROMPT_INSTRUCTIONS['BASIC']}\n\n"
+                f"Extended Conversion Rules (apply these IN ADDITION to Basic Mode):\n{prompts.PROMPT_INSTRUCTIONS['EXTENDED_CONVERSION']}"
+            )
+            if prompt_options.get('generate_quizzes'):
+                full_mode_details += f"\n\nGenerate Quizzes:\n{prompts.PROMPT_INSTRUCTIONS['GENERATE_QUIZZES']}"
+            if prompt_options.get('tts_effects'):
+                full_mode_details += f"\n\nTTS & Effects:\n{prompts.PROMPT_INSTRUCTIONS['TTS_EFFECTS']}"
+            if prompt_options.get('interactive_code_blocks'):
+                full_mode_details += f"\n\nInteractive Code Blocks:\n{prompts.PROMPT_INSTRUCTIONS['INTERACTIVE_CODE_BLOCKS']}"
+            if prompt_options.get('data_visualization'):
+                full_mode_details += f"\n\nData Visualization:\n{prompts.PROMPT_INSTRUCTIONS['DATA_VISUALIZATION']}"
+            if prompt_options.get('surveys'):
+                full_mode_details += f"\n\nSurveys:\n{prompts.PROMPT_INSTRUCTIONS['SURVEYS']}"
+            if prompt_options.get('math_formulas'):
+                full_mode_details += f"\n\nMath Formulas:\n{prompts.PROMPT_INSTRUCTIONS['MATH_FORMULAS']}"
+            if prompt_options.get('footnotes'):
+                full_mode_details += f"\n\nFootnotes:\n{prompts.PROMPT_INSTRUCTIONS['FOOTNOTES']}"
+            
+            mode_prompt_instructions = f"{mode_description_full}\n{full_mode_details}"
 
-        # Combine prompts and create LLM messages
-        constructed_prompt = common_prompt + mode_prompt
+        common_prompt_footer = """
+Generate ONLY the Liascript Markdown content. Do not include any explanatory text before or after the Liascript code.
+For images, use the Liascript format: ![alt text](assets/image_name.png)
+"""
+        # Combine prompts
+        constructed_prompt = common_prompt_header + "\n\n" + mode_prompt_instructions + "\n\n" + common_prompt_footer
         messages = [{"role": "user", "content": constructed_prompt}]
         
         # Log prompt for debugging (but not in production)

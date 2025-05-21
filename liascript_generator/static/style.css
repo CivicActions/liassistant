@@ -30,6 +30,23 @@ h1 {
     gap: 10px;
 }
 
+.checkbox-options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px; /* Add some space above checkbox groups */
+}
+
+.checkbox-options label {
+    font-weight: normal; /* Override bold from .form-group label if needed */
+    display: flex; /* Align checkbox and text nicely */
+    align-items: center;
+}
+
+.checkbox-options input[type="checkbox"] {
+    margin-right: 8px; /* Space between checkbox and its label text */
+}
+
 .description {
     font-size: 0.9em;
     color: #666;

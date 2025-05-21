@@ -106,9 +106,36 @@ def upload():
         flash('No selected file')
         return redirect(url_for('index'))
     
-    # Get mode and custom instructions from form
-    mode = request.form.get('mode', 'basic')
+    # Get custom instructions from form
     custom_instructions = request.form.get('custom_instructions', '')
+    
+    # Get checkboxes - note the value is 'true' in the HTML form
+    extended_conversion = request.form.get('extended_conversion') == 'true'
+    generate_quizzes = request.form.get('generate_quizzes') == 'true'
+    tts_effects = request.form.get('tts_effects') == 'true'
+    interactive_code_blocks = request.form.get('interactive_code_blocks') == 'true'
+    data_visualization = request.form.get('data_visualization') == 'true'
+    surveys = request.form.get('surveys') == 'true'
+    math_formulas = request.form.get('math_formulas') == 'true'
+    footnotes = request.form.get('footnotes') == 'true'
+    
+    # Set mode based on extended_conversion
+    mode = 'full' if extended_conversion else 'basic'
+    
+    app.logger.debug(f"Extended conversion: {extended_conversion}, Mode: {mode}")
+    app.logger.debug(f"Checkbox values: quizzes={generate_quizzes}, tts={tts_effects}, code={interactive_code_blocks}, " +
+                    f"viz={data_visualization}, surveys={surveys}, math={math_formulas}, footnotes={footnotes}")
+
+    prompt_options = {
+        'extended_conversion': extended_conversion,
+        'generate_quizzes': generate_quizzes,
+        'tts_effects': tts_effects,
+        'interactive_code_blocks': interactive_code_blocks,
+        'data_visualization': data_visualization,
+        'surveys': surveys,
+        'math_formulas': math_formulas,
+        'footnotes': footnotes
+    }
     
     if file and allowed_file(file.filename):
         filename = secure_filename(file.filename)
@@ -152,7 +179,8 @@ def upload():
                     asset_files_list,
                     mode,
                     custom_instructions,
-                    app.config
+                    app.config,
+                    prompt_options=prompt_options
                 )
                 
                 app.logger.debug(f"LLM generation successful. Generated content length: {len(liascript_content)} characters")

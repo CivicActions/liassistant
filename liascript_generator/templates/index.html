@@ -24,15 +24,47 @@
         </div>
         
         <div class="form-group">
-            <label>Generation mode:</label>
-            <div class="radio-options">
+            <label>Liascript Generation Options:</label>
+            <p class="description">Basic conversion (structure, metadata, basic Markdown extensions) is always applied. Select additional features below:</p>
+            
+            <div class="checkbox-options">
                 <label>
-                    <input type="radio" name="mode" value="basic" checked> Basic
-                    <span class="description">(Simple conversion to Liascript)</span>
+                    <input type="checkbox" name="extended_conversion" value="true"> Extended Conversion
+                    <span class="description">(Improve language, structure, readability, suggest interactivity)</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Additional Features (Applied if relevant to content):</label>
+            <div class="checkbox-options">
+                <label>
+                    <input type="checkbox" name="generate_quizzes" value="true"> Generate Quizzes
+                    <span class="description">(Multiple-choice, single-choice, text input, etc.)</span>
                 </label>
                 <label>
-                    <input type="radio" name="mode" value="full"> Full
-                    <span class="description">(Enhanced with interactive elements)</span>
+                    <input type="checkbox" name="tts_effects" value="true"> Generate TTS & Effects
+                    <span class="description">(Spoken comments, playback triggers, basic animations)</span>
+                </label>
+                <label>
+                    <input type="checkbox" name="interactive_code_blocks" value="true"> Generate Interactive Code Blocks
+                    <span class="description">(JavaScript execution, CodeRunner suggestions)</span>
+                </label>
+                <label>
+                    <input type="checkbox" name="data_visualization" value="true"> Generate Data Visualization from Tables
+                    <span class="description">(Suggest charts for suitable tables)</span>
+                </label>
+                <label>
+                    <input type="checkbox" name="surveys" value="true"> Generate Surveys
+                    <span class="description">(Feedback forms, opinion polls)</span>
+                </label>
+                <label>
+                    <input type="checkbox" name="math_formulas" value="true"> Generate Mathematical Formulas (LaTeX)
+                    <span class="description">(Convert math to LaTeX)</span>
+                </label>
+                <label>
+                    <input type="checkbox" name="footnotes" value="true"> Generate Footnotes
+                    <span class="description">(Create Liascript footnotes)</span>
                 </label>
             </div>
         </div>

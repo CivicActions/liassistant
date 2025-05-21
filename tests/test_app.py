@@ -183,7 +183,7 @@ def test_upload_convert_and_llm_success(client, tmp_path, mocker):
     test_file_content = b"Test PPTX content"
     data = {
         'file': (io.BytesIO(test_file_content), 'test.pptx'),
-        'mode': 'full', 
+        'extended_conversion': 'true', 
         'custom_instructions': 'Be awesome'
     }
     

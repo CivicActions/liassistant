@@ -53,7 +53,7 @@ def test_generate_liascript_basic_mode(mock_litellm_completion):
     # Check that the constructed prompt contains key phrases for basic mode
     prompt_content = mock_litellm_completion.call_args.kwargs['messages'][0]['content']
     assert "Mode: Basic" in prompt_content
-    assert "Directly convert the provided Markdown into a Liascript course" in prompt_content
+    assert "Preserve Original Content:" in prompt_content
     assert markdown_content in prompt_content
     assert "assets/test.png" in prompt_content
     assert custom_instructions in prompt_content
@@ -94,10 +94,10 @@ def test_generate_liascript_full_mode(mock_litellm_completion):
     # Check that the constructed prompt contains key phrases for full mode
     prompt_content = mock_litellm_completion.call_args.kwargs['messages'][0]['content']
     assert "Mode: Full" in prompt_content
-    assert "Transform the provided Markdown into an engaging and interactive Liascript course" in prompt_content
-    assert "Quiz Questions" in prompt_content
-    assert "Interactive Elements" in prompt_content
-    assert "Learning Objectives" in prompt_content
+    assert "Extended Conversion Rules" in prompt_content
+    assert "Language and Tone:" in prompt_content
+    assert "Structural Enhancements:" in prompt_content
+    assert "Formatting for Readability:" in prompt_content
     assert markdown_content in prompt_content
     assert "assets/test.png" in prompt_content
     assert custom_instructions in prompt_content
