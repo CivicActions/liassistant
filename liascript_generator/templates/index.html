@@ -30,7 +30,7 @@
             <div class="checkbox-options">
                 <label>
                     <input type="checkbox" name="extended_conversion" value="true"> Extended Conversion
-                    <span class="description">(Improve language, structure, readability, suggest interactivity)</span>
+                    <span class="description">(Transform the input content into a well-structured and engaging LiaScript course. This can involves significant rewriting, reorganization, and application of instructional design best practices.)</span>
                 </label>
             </div>
         </div>
@@ -40,38 +40,38 @@
             <div class="checkbox-options">
                 <label>
                     <input type="checkbox" name="generate_quizzes" value="true"> Generate Quizzes
-                    <span class="description">(Multiple-choice, single-choice, text input, etc.)</span>
+                    <span class="description">(Convert suitable sections of the input text into pedagogically sound LiaScript quizzes for formative assessment, reinforcing learning and providing immediate feedback.)</span>
                 </label>
                 <label>
                     <input type="checkbox" name="tts_effects" value="true"> Generate TTS & Effects
-                    <span class="description">(Spoken comments, playback triggers, basic animations)</span>
+                    <span class="description">(Enhance the course with Text-to-Speech (TTS) comments for narration and content animations for sequential reveal, improving accessibility, engagement, and managing cognitive load.)</span>
                 </label>
                 <label>
                     <input type="checkbox" name="interactive_code_blocks" value="true"> Generate Interactive Code Blocks
-                    <span class="description">(JavaScript execution, CodeRunner suggestions)</span>
+                    <span class="description">(Convert static code blocks from the input into interactive, and where appropriate, executable LiaScript code blocks to facilitate hands-on learning and experimentation.)</span>
                 </label>
                 <label>
                     <input type="checkbox" name="data_visualization" value="true"> Generate Data Visualization from Tables
-                    <span class="description">(Suggest charts for suitable tables)</span>
+                    <span class="description">(Convert suitable Markdown tables from the input into interactive LiaScript charts or visualize ASCII art diagrams to make data more understandable, engaging, and explorable.)</span>
                 </label>
                 <label>
                     <input type="checkbox" name="surveys" value="true"> Generate Surveys
-                    <span class="description">(Feedback forms, opinion polls)</span>
+                    <span class="description">(Convert relevant text sections from the input into interactive LiaScript survey elements to gather user opinions, reflections, feedback, or choices where there isn't a single "correct" answer.)</span>
                 </label>
                 <label>
                     <input type="checkbox" name="math_formulas" value="true"> Generate Mathematical Formulas (LaTeX)
-                    <span class="description">(Convert math to LaTeX)</span>
+                    <span class="description">(Convert mathematical expressions from the input text into correctly formatted LiaScript/KaTeX.)</span>
                 </label>
                 <label>
                     <input type="checkbox" name="footnotes" value="true"> Generate Footnotes
-                    <span class="description">(Create Liascript footnotes)</span>
+                    <span class="description">(Convert relevant asides, parenthetical information, or existing footnote markers from the input into correctly formatted LiaScript footnotes to improve text flow and provide supplementary information.)</span>
                 </label>
             </div>
         </div>
         
         <div class="form-group">
             <label for="custom_instructions">Custom instructions (optional):</label>
-            <textarea name="custom_instructions" id="custom_instructions" rows="4" placeholder="Add any specific instructions for the LLM here..."></textarea>
+            <textarea name="custom_instructions" id="custom_instructions" rows="4" placeholder="This can describe content to include/exclude, learning objectives, target audience details or other context for the AI"></textarea>
         </div>
         
         <p><input type="submit" value="Upload and Generate" class="button"></p>

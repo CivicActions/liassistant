@@ -6,7 +6,7 @@ import os
 import logging
 import litellm
 from litellm.exceptions import APIError, RateLimitError, Timeout, APIConnectionError
-from .. import prompts # Import the new prompts module
+from . import prompts
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +55,6 @@ def generate_liascript_course(
         # This part remains, setting the overall context and providing the inputs.
         common_prompt_header = f"""You are an expert in creating educational courses using Liascript.
 Your task is to convert the following Markdown content into a complete and valid Liascript course.
-The course should be structured logically based on the input content.
 Ensure all images and assets are correctly referenced. Asset files will be in an 'assets/' subdirectory relative to the main Liascript Markdown file.
 The Markdown content is as follows:
 
@@ -66,51 +65,54 @@ The Markdown content is as follows:
 The available asset files are:
 {asset_files_str}
 
-Custom instructions from the user:
-{custom_instructions}
 """
         
         # Mode-specific instructions will now come from the prompts module
-        mode_prompt_instructions = ""
+        mode_prompt_instructions = prompts.PROMPT_INSTRUCTIONS["GENERAL_CONTEXT"]
         if mode.lower() == "basic":
-            mode_description = "Mode: Basic\nYour goal is to create a functional Liascript course from the input Markdown with minimal changes other than essential Liascript syntax for document structure and basic Markdown extensions. Follow these instructions:"
-            mode_prompt_instructions = f"{mode_description}\n{prompts.PROMPT_INSTRUCTIONS['BASIC']}"
+            mode_prompt_instructions += f"\n\n{prompts.PROMPT_INSTRUCTIONS['BASIC']}"
         else:  # Full mode
-            mode_description_full = "Mode: Full\nYour goal is to transform the provided Markdown into an engaging and interactive Liascript course. This involves applying Basic Mode rules first, and then enhancing the course with Extended Conversion rules. Follow these instructions carefully:"
+            # Full mode includes both Basic and Extended Conversion instructions
+            mode_prompt_instructions += f"\n\n{prompts.PROMPT_INSTRUCTIONS['BASIC']}\n\n{prompts.PROMPT_INSTRUCTIONS['EXTENDED_CONVERSION']}"
             
-            # Include the EXTENDED_CONVERSION section regardless of the prompt_options['extended_conversion'] value
-            # because Full mode always includes extended conversion
-            full_mode_details = (
-                f"Basic Mode Rules:\n{prompts.PROMPT_INSTRUCTIONS['BASIC']}\n\n"
-                f"Extended Conversion Rules (apply these IN ADDITION to Basic Mode):\n{prompts.PROMPT_INSTRUCTIONS['EXTENDED_CONVERSION']}"
-            )
+            # Add feature-specific instructions based on prompt_options
             if prompt_options.get('generate_quizzes'):
-                full_mode_details += f"\n\nGenerate Quizzes:\n{prompts.PROMPT_INSTRUCTIONS['GENERATE_QUIZZES']}"
+                mode_prompt_instructions += f"\n\n{prompts.PROMPT_INSTRUCTIONS['GENERATE_QUIZZES']}"
             if prompt_options.get('tts_effects'):
-                full_mode_details += f"\n\nTTS & Effects:\n{prompts.PROMPT_INSTRUCTIONS['TTS_EFFECTS']}"
+                mode_prompt_instructions += f"\n\n{prompts.PROMPT_INSTRUCTIONS['TTS_EFFECTS']}"
             if prompt_options.get('interactive_code_blocks'):
-                full_mode_details += f"\n\nInteractive Code Blocks:\n{prompts.PROMPT_INSTRUCTIONS['INTERACTIVE_CODE_BLOCKS']}"
+                mode_prompt_instructions += f"\n\n{prompts.PROMPT_INSTRUCTIONS['INTERACTIVE_CODE_BLOCKS']}"
             if prompt_options.get('data_visualization'):
-                full_mode_details += f"\n\nData Visualization:\n{prompts.PROMPT_INSTRUCTIONS['DATA_VISUALIZATION']}"
+                mode_prompt_instructions += f"\n\n{prompts.PROMPT_INSTRUCTIONS['DATA_VISUALIZATION']}"
             if prompt_options.get('surveys'):
-                full_mode_details += f"\n\nSurveys:\n{prompts.PROMPT_INSTRUCTIONS['SURVEYS']}"
+                mode_prompt_instructions += f"\n\n{prompts.PROMPT_INSTRUCTIONS['SURVEYS']}"
             if prompt_options.get('math_formulas'):
-                full_mode_details += f"\n\nMath Formulas:\n{prompts.PROMPT_INSTRUCTIONS['MATH_FORMULAS']}"
+                mode_prompt_instructions += f"\n\n{prompts.PROMPT_INSTRUCTIONS['MATH_FORMULAS']}"
             if prompt_options.get('footnotes'):
-                full_mode_details += f"\n\nFootnotes:\n{prompts.PROMPT_INSTRUCTIONS['FOOTNOTES']}"
-            
-            mode_prompt_instructions = f"{mode_description_full}\n{full_mode_details}"
+                mode_prompt_instructions += f"\n\n{prompts.PROMPT_INSTRUCTIONS['FOOTNOTES']}"
+        
+        user_custom_prompt = ""
+        if custom_instructions:
+            user_custom_prompt = f"""
+**User's Custom Prompt:**
+The user provided additional instructions that should be prioritized. Always consider and integrate the user's custom prompt into your generation process, ensuring your output aligns with their specific needs. If the user's instructions conflict with any earlier guidelines, prioritize the user's explicit instructions.
+
+--- BEGIN USER CUSTOM INSTRUCTIONS ---
+{custom_instructions}
+--- END USER CUSTOM INSTRUCTIONS ---
+"""
 
         common_prompt_footer = """
 Generate ONLY the Liascript Markdown content. Do not include any explanatory text before or after the Liascript code.
-For images, use the Liascript format: ![alt text](assets/image_name.png)
 """
         # Combine prompts
-        constructed_prompt = common_prompt_header + "\n\n" + mode_prompt_instructions + "\n\n" + common_prompt_footer
+        constructed_prompt = common_prompt_header + "\n\n" + mode_prompt_instructions + "\n\n" + user_custom_prompt + "\n\n" + common_prompt_footer
         messages = [{"role": "user", "content": constructed_prompt}]
         
         # Log prompt for debugging (but not in production)
         logger.debug(f"Sending prompt to LLM (model: {model_name}):\n{constructed_prompt}")
+
+        exit(1)
         
         # Enable litellm debug mode
         litellm.debug = True
