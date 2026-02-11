@@ -300,7 +300,7 @@ wheels = [
 
 [[package]]
 name = "docling-core"
-version = "2.31.0"
+version = "2.48.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonref" },
@@ -314,9 +314,9 @@ dependencies = [
     { name = "typer" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b2/b1/21c30313382611e27e46e8014a3ab194c9940432e511eb0876cf4ad68d94/docling_core-2.31.0.tar.gz", hash = "sha256:4f6552876b6483ff130067107524fbbea55db216e53232a91d3574590b4e1b22", size = 112854, upload-time = "2025-05-18T08:44:42.808Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/38/d8/f0c8034f87d6151eb955e56975b9f2374a54d57af2b56b1682d7c8ff5c71/docling_core-2.48.4.tar.gz", hash = "sha256:d87ce3021cdae3d073ce7572a2396b69be3cde82ebf9a74d4bad1e1cdfdfd524", size = 161377, upload-time = "2025-10-01T09:10:08.614Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/76/b4/6537096491cac5db19a98d09f3e1c5df51639ad95e314df4f06e65ffc0a8/docling_core-2.31.0-py3-none-any.whl", hash = "sha256:63d4e39fde550ec29e55775ed9af2048074d3bb394b69f0da4351d272f413ef2", size = 142747, upload-time = "2025-05-18T08:44:40.395Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/2a/06e5f9d3083f830de8bef86f91acda994965f88d8b945ce3b257ea83e780/docling_core-2.48.4-py3-none-any.whl", hash = "sha256:367675c1165d0934ae498fa57ca2d27ef0468aad74dc44a5ab061f5d87882ea1", size = 164374, upload-time = "2025-10-01T09:10:06.034Z" },
 ]
 
 [package.optional-dependencies]
