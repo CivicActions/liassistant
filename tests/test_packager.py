@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Import the module to test
-from liascript_generator.utils.packager import create_course_zip
+from liassistant.utils.packager import create_course_zip
 
 
 def test_create_course_zip_success(tmp_path):

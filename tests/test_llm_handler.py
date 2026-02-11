@@ -9,11 +9,11 @@ from pathlib import Path
 import litellm
 from litellm.exceptions import APIError
 
-# The project structure has liascript_generator module at root
+# The project structure has liassistant module at root
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Import from the appropriate module
-from liascript_generator.utils.llm_handler import generate_liascript_course, LLMError
+from liassistant.utils.llm_handler import generate_liascript_course, LLMError
 
 @pytest.fixture
 def mock_litellm_completion(mocker):

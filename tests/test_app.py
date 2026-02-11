@@ -3,7 +3,7 @@ import io
 import os
 import uuid
 from flask import url_for
-from liascript_generator.app import app
+from liassistant.app import app
 from unittest.mock import MagicMock, patch
 
 @pytest.fixture
@@ -87,7 +87,7 @@ def test_upload_and_convert_success(client, tmp_path, mocker):
     mock_uuid.return_value = mocked_session_id
     
     # Mock the convert_to_markdown function
-    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter = mocker.patch('liassistant.app.convert_to_markdown')
     mock_markdown = "# Test Markdown Content"
     mock_assets = ["assets/image1.png", "assets/image2.jpg"]
     mock_converter.return_value = (mock_markdown, mock_assets)
@@ -137,7 +137,7 @@ def test_upload_and_convert_failure(client, tmp_path, mocker):
     mock_uuid.return_value = mocked_session_id
     
     # Mock the converter to raise an exception
-    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter = mocker.patch('liassistant.app.convert_to_markdown')
     mock_converter.side_effect = Exception("Simulated conversion error")
     
     # Set up test environment
@@ -172,11 +172,11 @@ def test_upload_convert_and_llm_success(client, tmp_path, mocker):
     # Mock the converter
     mock_markdown = "# Test Markdown Content"
     mock_assets = ["assets/image1.png", "assets/image2.jpg"]
-    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter = mocker.patch('liassistant.app.convert_to_markdown')
     mock_converter.return_value = (mock_markdown, mock_assets)
     
     # Mock the LLM handler
-    mock_llm = mocker.patch('liascript_generator.app.generate_liascript_course')
+    mock_llm = mocker.patch('liassistant.app.generate_liascript_course')
     mock_llm.return_value = "Generated Liascript Content"
     
     # Prepare test data
@@ -228,11 +228,11 @@ def test_upload_convert_and_llm_failure(client, tmp_path, mocker):
     # Mock the converter
     mock_markdown = "# Test Markdown Content"
     mock_assets = ["assets/image1.png"]
-    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter = mocker.patch('liassistant.app.convert_to_markdown')
     mock_converter.return_value = (mock_markdown, mock_assets)
     
     # Mock the LLM handler to raise an exception
-    mock_llm = mocker.patch('liascript_generator.app.generate_liascript_course')
+    mock_llm = mocker.patch('liassistant.app.generate_liascript_course')
     mock_llm.side_effect = Exception("LLM Boom!")
     
     # Prepare test data
@@ -260,11 +260,11 @@ def test_upload_convert_and_llm_api_config_error(client, tmp_path, mocker):
     app.config['UPLOAD_FOLDER'] = str(tmp_path)
     
     # Mock the converter
-    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter = mocker.patch('liassistant.app.convert_to_markdown')
     mock_converter.return_value = ("# Test Content", ["assets/image.png"])
     
     # Mock the LLM handler to raise a ValueError (API key missing)
-    mock_llm = mocker.patch('liascript_generator.app.generate_liascript_course')
+    mock_llm = mocker.patch('liassistant.app.generate_liascript_course')
     mock_llm.side_effect = ValueError("API key not found")
     
     # Prepare test data
@@ -302,12 +302,12 @@ def test_full_flow_with_download_link(client, tmp_path, mocker):
     # Mock the converter
     mock_markdown = "# Test Markdown Content for Download Flow"
     mock_assets = ["assets/image1.png"]
-    mock_converter = mocker.patch('liascript_generator.app.convert_to_markdown')
+    mock_converter = mocker.patch('liassistant.app.convert_to_markdown')
     mock_converter.return_value = (mock_markdown, mock_assets)
     
     # Mock the LLM handler
     mock_liascript_content = "# Final Liascript Content\n\nGenerated content here."
-    mock_llm = mocker.patch('liascript_generator.app.generate_liascript_course')
+    mock_llm = mocker.patch('liassistant.app.generate_liascript_course')
     mock_llm.return_value = mock_liascript_content
     
     # Create test session asset directory and dummy asset

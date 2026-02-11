@@ -6,9 +6,9 @@ import re
 from flask import Flask, render_template, request, redirect, url_for, flash, session, send_from_directory
 from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
-from liascript_generator.utils.converter import convert_to_markdown, ConversionError
-from liascript_generator.utils.llm_handler import generate_liascript_course, LLMError
-from liascript_generator.utils.packager import create_course_zip
+from liassistant.utils.converter import convert_to_markdown, ConversionError
+from liassistant.utils.llm_handler import generate_liascript_course, LLMError
+from liassistant.utils.packager import create_course_zip
 
 load_dotenv()
 
@@ -27,7 +27,7 @@ app.config['SESSION_USE_SIGNER'] = True
 logging.basicConfig(level=logging.DEBUG)
 app.logger.setLevel(logging.DEBUG)
 # Enable more verbose debug output for application components
-logging.getLogger('liascript_generator').setLevel(logging.DEBUG)
+logging.getLogger('liassistant').setLevel(logging.DEBUG)
 
 ALLOWED_EXTENSIONS = {'pptx', 'pdf'}
 
@@ -35,9 +35,9 @@ ALLOWED_EXTENSIONS = {'pptx', 'pdf'}
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 os.makedirs(app.config['GENERATED_COURSES_FOLDER'], exist_ok=True)
 os.makedirs(app.config['SESSION_FILE_DIR'], exist_ok=True)
-os.makedirs('liascript_generator/static', exist_ok=True)
-os.makedirs('liascript_generator/templates', exist_ok=True)
-os.makedirs('liascript_generator/utils', exist_ok=True)
+os.makedirs('liassistant/static', exist_ok=True)
+os.makedirs('liassistant/templates', exist_ok=True)
+os.makedirs('liassistant/utils', exist_ok=True)
 
 def allowed_file(filename):
     return '.' in filename and \

@@ -934,3 +934,4 @@ Ensure the course includes the following sections, in roughly this order. Adapt 
 
 8.  **Styling:** Scripts are inline elements. Use `style="display:block;"` for block layout.
 """
+}

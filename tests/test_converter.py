@@ -3,7 +3,7 @@ import pytest
 import shutil
 from pathlib import Path
 
-from liascript_generator.utils.converter import convert_to_markdown, ConversionError
+from liassistant.utils.converter import convert_to_markdown, ConversionError
 
 # Define test file paths
 TEST_FILES_DIR = Path(__file__).parent / "test_files"
@@ -26,7 +26,8 @@ def app_config():
     """Fixture to provide a basic app configuration."""
     return {
         "force_ocr": False,
-        "debug": False
+        "debug": False,
+        "enable_enrichment": False  # Disabled for tests (models too slow); use enrichment in production
     }
 
 def test_pdf_conversion(temp_output_dir, app_config):

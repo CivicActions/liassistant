@@ -52,8 +52,10 @@ coverage.xml
 cover/
 
 # App specific
-liascript_generator/generated_courses/
-liascript_generator/uploads/
+liassistant/generated_courses/
+liassistant/uploads/
 .env
 *.json
 files
+.DS_Store
+tests/test_output/

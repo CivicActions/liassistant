@@ -112,11 +112,6 @@ Generate ONLY the Liascript Markdown content. Do not include any explanatory tex
         # Log prompt for debugging (but not in production)
         logger.debug(f"Sending prompt to LLM (model: {model_name}):\n{constructed_prompt}")
 
-        exit(1)
-        
-        # Enable litellm debug mode
-        litellm.debug = True
-        
         # Make the LLM API call
         response = litellm.completion(
             model=model_name,

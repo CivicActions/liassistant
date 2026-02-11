@@ -18,7 +18,7 @@ from docling.document_converter import (
 )
 from docling.pipeline.simple_pipeline import SimplePipeline
 from docling.pipeline.standard_pdf_pipeline import StandardPdfPipeline
-from docling_core.types.doc import PictureItem, TableItem, ImageRefMode
+from docling_core.types.doc import PictureItem, TableItem, CodeItem, TextItem, ImageRefMode
 
 # Configure logger
 logger = logging.getLogger(__name__)
@@ -77,14 +77,25 @@ def convert_to_markdown(
         if file_extension not in supported_formats:
             raise ConversionError(f"Unsupported file format: {file_extension}")
 
-        # Set up pipeline options for image generation
+        # Set up pipeline options for image generation and enrichment
         pdf_pipeline_options = PdfPipelineOptions()
         pdf_pipeline_options.images_scale = 2.0  # Higher resolution images
         pdf_pipeline_options.generate_page_images = True
         pdf_pipeline_options.generate_picture_images = True
         pdf_pipeline_options.generate_table_images = True  # Generate images for tables
         
-        # Create the document converter with configured formats
+        # Enable content enrichment (can be disabled via config for faster testing)
+        enable_enrichment = app_config.get("enable_enrichment", True)
+        pdf_pipeline_options.do_code_enrichment = enable_enrichment
+        pdf_pipeline_options.do_formula_enrichment = enable_enrichment
+        pdf_pipeline_options.do_picture_description = enable_enrichment
+        
+        # Configure the SmolVLM model for image captioning (only when enrichment is enabled)
+        if enable_enrichment:
+            from docling.datamodel.pipeline_options import smolvlm_picture_description
+            pdf_pipeline_options.picture_description_options = smolvlm_picture_description
+        
+        # Create the document converter with configured formats and enrichment options
         doc_converter = DocumentConverter(
             allowed_formats=list(supported_formats.values()),
             format_options={
@@ -94,11 +105,18 @@ def convert_to_markdown(
                     pipeline_options=pdf_pipeline_options
                 ),
                 InputFormat.DOCX: WordFormatOption(
-                    pipeline_cls=SimplePipeline
+                    pipeline_cls=SimplePipeline,
+                    pipeline_options=pdf_pipeline_options  # Use same options for DOCX
                 ),
-                InputFormat.PPTX: PowerpointFormatOption(),
-                InputFormat.HTML: HTMLFormatOption(),
-                InputFormat.MD: MarkdownFormatOption(),
+                InputFormat.PPTX: PowerpointFormatOption(
+                    pipeline_options=pdf_pipeline_options  # Use same options for PPTX
+                ),
+                InputFormat.HTML: HTMLFormatOption(
+                    pipeline_options=pdf_pipeline_options  # Use same options for HTML
+                ),
+                InputFormat.MD: MarkdownFormatOption(
+                    pipeline_options=pdf_pipeline_options  # Use same options for MD
+                ),
             },
         )
         
@@ -127,12 +145,18 @@ def convert_to_markdown(
         # First get the raw markdown content - this will have image placeholders
         raw_markdown_content = conv_result.document.export_to_markdown(image_mode=ImageRefMode.PLACEHOLDER, included_content_layers=included_content_layers)
 
-        # Now process pictures and tables from the document and replace placeholders with proper references
+        # Now process pictures, tables, code blocks and formulas from the document and replace placeholders
         picture_counter = 0
         table_counter = 0
+        code_counter = 0
+        formula_counter = 0
         image_placeholders = []
+        code_blocks = []
+        formulas = []
         
+        # Iterate through all document elements
         for element, _ in conv_result.document.iterate_items():
+            # Process images with enhanced captions
             if isinstance(element, PictureItem):
                 picture_counter += 1
                 # Generate image filename
@@ -150,11 +174,13 @@ def convert_to_markdown(
                         # Add to asset list
                         asset_files_list.append(rel_path)
                         
-                        # Get caption if available
-                        caption = element.caption_text(conv_result.document) if hasattr(element, 'caption_text') else "Image"
-                        if not caption:
-                            caption = "Image"
-                            
+                        # Get AI-generated caption if available, or fallback to existing caption
+                        ai_caption = element.description if hasattr(element, 'description') and element.description else None
+                        manual_caption = element.caption_text(conv_result.document) if hasattr(element, 'caption_text') else None
+                        
+                        # Choose the best available caption
+                        caption = ai_caption or manual_caption or "Image"
+                        
                         # Store the placeholder and its replacement
                         image_placeholders.append((
                             "<!-- image -->", 
@@ -164,11 +190,59 @@ def convert_to_markdown(
                         logger.debug(f"Extracted picture {picture_counter}: {caption}")
                 except Exception as img_err:
                     logger.warning(f"Failed to extract picture {picture_counter}: {str(img_err)}")
+            
+            # Process code blocks with language detection
+            elif isinstance(element, CodeItem):
+                code_counter += 1
+                code_text = element.text_content(conv_result.document)
+                code_language = element.code_language if hasattr(element, 'code_language') and element.code_language else ""
+                
+                # Create markdown code block with language specification
+                code_block = f"```{code_language}\n{code_text}\n```"
+                
+                # Add a unique identifier for this code block
+                placeholder = f"<!-- code-block-{code_counter} -->"
+                raw_markdown_content = raw_markdown_content.replace(element.text_content(conv_result.document), placeholder, 1)
+                code_blocks.append((placeholder, code_block))
+                
+                logger.debug(f"Extracted code block {code_counter} with language: {code_language}")
+            
+            # Process formulas with LaTeX
+            elif isinstance(element, TextItem) and hasattr(element, 'label') and element.label == "FORMULA":
+                formula_counter += 1
+                formula_text = element.text_content(conv_result.document)
+                
+                # Get LaTeX representation if available
+                latex_formula = element.latex if hasattr(element, 'latex') and element.latex else formula_text
+                
+                # Create markdown LaTeX formula
+                if "\n" in latex_formula:
+                    # Display math mode for multi-line formulas
+                    formula_md = f"$$\n{latex_formula}\n$$"
+                else:
+                    # Inline math mode for single-line formulas
+                    formula_md = f"${latex_formula}$"
+                
+                # Add a unique identifier for this formula
+                placeholder = f"<!-- formula-{formula_counter} -->"
+                raw_markdown_content = raw_markdown_content.replace(formula_text, placeholder, 1)
+                formulas.append((placeholder, formula_md))
+                
+                logger.debug(f"Extracted formula {formula_counter}: {latex_formula}")
         
-        # Replace placeholders with actual image references in the markdown
+        # Replace placeholders with proper content
         markdown_content = raw_markdown_content
+        
+        # Replace image placeholders with actual image references
         for placeholder, replacement in image_placeholders:
-            # Only replace the first occurrence each time, as they should appear in order
+            markdown_content = markdown_content.replace(placeholder, replacement, 1)
+            
+        # Replace code block placeholders with formatted code blocks
+        for placeholder, replacement in code_blocks:
+            markdown_content = markdown_content.replace(placeholder, replacement, 1)
+            
+        # Replace formula placeholders with LaTeX formulas
+        for placeholder, replacement in formulas:
             markdown_content = markdown_content.replace(placeholder, replacement, 1)
         
         # Save updated markdown to output directory

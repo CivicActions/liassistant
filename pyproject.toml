@@ -3,9 +3,9 @@ requires = ["setuptools>=42", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "liascript-generator"
+name = "liassistant"
 version = "0.1.0"
-description = "LiaScript Generator Tool"
+description = "LiaScript Assistant - AI-powered LiaScript course generation from documents"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -20,4 +20,4 @@ dependencies = [
 ]
 
 [tool.setuptools]
-packages = ["liascript_generator"]
+packages = ["liassistant"]

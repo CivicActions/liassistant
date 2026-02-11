@@ -5,7 +5,7 @@ import pytest
 from unittest.mock import patch, MagicMock
 from flask import url_for, session
 import io
-from liascript_generator.app import app
+from liassistant.app import app
 
 @pytest.fixture
 def client():
@@ -17,10 +17,10 @@ def client():
         with app.app_context():
             yield client
 
-@patch('liascript_generator.app.uuid.uuid4')
-@patch('liascript_generator.app.convert_to_markdown')
-@patch('liascript_generator.app.generate_liascript_course')
-@patch('liascript_generator.app.create_course_zip')
+@patch('liassistant.app.uuid.uuid4')
+@patch('liassistant.app.convert_to_markdown')
+@patch('liassistant.app.generate_liascript_course')
+@patch('liassistant.app.create_course_zip')
 def test_form_checkboxes_affect_llm_prompt(mock_zip, mock_llm, mock_convert, mock_uuid, client, tmp_path):
     """Test that form checkboxes affect the LLM prompt construction."""
     # Setup mocks
@@ -65,10 +65,10 @@ def test_form_checkboxes_affect_llm_prompt(mock_zip, mock_llm, mock_convert, moc
     # Mode is passed as positional argument (3rd parameter)
     assert args[2] == 'full'
 
-@patch('liascript_generator.app.uuid.uuid4')
-@patch('liascript_generator.app.convert_to_markdown')
-@patch('liascript_generator.app.generate_liascript_course')
-@patch('liascript_generator.app.create_course_zip')
+@patch('liassistant.app.uuid.uuid4')
+@patch('liassistant.app.convert_to_markdown')
+@patch('liassistant.app.generate_liascript_course')
+@patch('liassistant.app.create_course_zip')
 def test_basic_mode_when_extended_conversion_not_checked(mock_zip, mock_llm, mock_convert, mock_uuid, client, tmp_path):
     """Test that basic mode is used when extended_conversion is not checked."""
     # Setup mocks
